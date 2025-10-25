@@ -1,0 +1,210 @@
+-- =========================================
+--  DATABASE: QUIZ SYSTEM (Full Schema)
+--  Last updated: 2023-10-25
+-- =========================================
+
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- =========================
+-- SCHOOLS
+-- =========================
+CREATE TABLE schools (
+  school_id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(200) NOT NULL,
+  address TEXT,
+  phone VARCHAR(20),
+  email VARCHAR(100),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- =========================
+-- CLASSES
+-- =========================
+CREATE TABLE classes (
+  class_id INT AUTO_INCREMENT PRIMARY KEY,
+  school_id INT NOT NULL,
+  name VARCHAR(50) NOT NULL,
+  grade INT,
+  year VARCHAR(9), -- e.g., "2023-2024"
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_class_school FOREIGN KEY (school_id) 
+    REFERENCES schools(school_id) ON DELETE CASCADE
+);
+
+-- =========================
+-- USERS
+-- =========================
+CREATE TABLE users (
+  user_id VARCHAR(50) PRIMARY KEY,
+  email VARCHAR(100) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  full_name VARCHAR(100) NOT NULL,
+  role ENUM('ADMIN', 'TEACHER', 'STUDENT') NOT NULL,
+  school_id INT,
+  class_id INT,
+  status ENUM('ACTIVE', 'BLOCKED') NOT NULL DEFAULT 'ACTIVE',
+  login_attempts INT DEFAULT 0,
+  last_login_attempt TIMESTAMP NULL,
+  last_login TIMESTAMP NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_user_school FOREIGN KEY (school_id)
+    REFERENCES schools(school_id) ON DELETE SET NULL,
+  CONSTRAINT fk_user_class FOREIGN KEY (class_id)
+    REFERENCES classes(class_id) ON DELETE SET NULL
+);
+
+-- =========================
+-- SUBJECTS
+-- =========================
+CREATE TABLE subjects (
+  subject_id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  description TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- =========================
+-- EXAMS
+-- =========================
+CREATE TABLE exams (
+  exam_id INT AUTO_INCREMENT PRIMARY KEY,
+  subject_id INT NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  description TEXT,
+  total_questions INT NOT NULL DEFAULT 0,
+  total_score DECIMAL(10,2) NOT NULL DEFAULT 0,
+  passing_score DECIMAL(10,2) NOT NULL DEFAULT 0,
+  created_by VARCHAR(50) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_exam_subject FOREIGN KEY (subject_id)
+    REFERENCES subjects(subject_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_exam_creator FOREIGN KEY (created_by)
+    REFERENCES users(user_id) ON DELETE RESTRICT
+);
+
+-- =========================
+-- QUESTIONS
+-- =========================
+CREATE TABLE questions (
+  question_id INT AUTO_INCREMENT PRIMARY KEY,
+  exam_id INT NOT NULL,
+  content TEXT NOT NULL,
+  type ENUM('SINGLE', 'MULTIPLE') NOT NULL DEFAULT 'SINGLE',
+  level INT NOT NULL DEFAULT 1,
+  score DECIMAL(10,2) NOT NULL DEFAULT 1.00,
+  explanation TEXT, -- Giải thích đáp án
+  created_by VARCHAR(50) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_question_exam FOREIGN KEY (exam_id)
+    REFERENCES exams(exam_id) ON DELETE CASCADE,
+  CONSTRAINT fk_question_creator FOREIGN KEY (created_by)
+    REFERENCES users(user_id) ON DELETE RESTRICT
+);
+
+-- =========================
+-- ANSWERS
+-- =========================
+CREATE TABLE answers (
+  answer_id INT AUTO_INCREMENT PRIMARY KEY,
+  question_id INT NOT NULL,
+  content TEXT NOT NULL,
+  is_correct BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_answer_question FOREIGN KEY (question_id)
+    REFERENCES questions(question_id) ON DELETE CASCADE
+);
+
+-- =========================
+-- EXAM SESSIONS (ROOMS)
+-- =========================
+CREATE TABLE exam_sessions (
+  session_id INT AUTO_INCREMENT PRIMARY KEY,
+  exam_id INT NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  description TEXT,
+  start_time TIMESTAMP NOT NULL,
+  end_time TIMESTAMP NOT NULL,
+  duration INT NOT NULL, -- minutes
+  shuffle_questions BOOLEAN NOT NULL DEFAULT TRUE,
+  shuffle_answers BOOLEAN NOT NULL DEFAULT TRUE,
+  password_hash VARCHAR(255),
+  status ENUM('PENDING', 'ACTIVE', 'COMPLETED', 'CANCELLED') 
+    NOT NULL DEFAULT 'PENDING',
+  created_by VARCHAR(50) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_session_exam FOREIGN KEY (exam_id)
+    REFERENCES exams(exam_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_session_creator FOREIGN KEY (created_by)
+    REFERENCES users(user_id) ON DELETE RESTRICT
+);
+
+-- =========================
+-- EXAM ATTEMPTS
+-- =========================
+CREATE TABLE exam_attempts (
+  attempt_id INT AUTO_INCREMENT PRIMARY KEY,
+  session_id INT NOT NULL,
+  user_id VARCHAR(50) NOT NULL,
+  start_time TIMESTAMP NOT NULL,
+  submit_time TIMESTAMP,
+  score DECIMAL(10,2),
+  ip_address VARCHAR(45),
+  user_agent TEXT,
+  status ENUM('IN_PROGRESS', 'SUBMITTED', 'GRADED', 'CANCELLED')
+    NOT NULL DEFAULT 'IN_PROGRESS',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_attempt_session FOREIGN KEY (session_id)
+    REFERENCES exam_sessions(session_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_attempt_user FOREIGN KEY (user_id)
+    REFERENCES users(user_id) ON DELETE RESTRICT,
+  CONSTRAINT uq_attempt_session_user UNIQUE (session_id, user_id)
+);
+
+-- =========================
+-- ATTEMPT ANSWERS
+-- =========================
+CREATE TABLE attempt_answers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  attempt_id INT NOT NULL,
+  question_id INT NOT NULL,
+  answer_id INT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_aa_attempt FOREIGN KEY (attempt_id)
+    REFERENCES exam_attempts(attempt_id) ON DELETE CASCADE,
+  CONSTRAINT fk_aa_question FOREIGN KEY (question_id)
+    REFERENCES questions(question_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_aa_answer FOREIGN KEY (answer_id)
+    REFERENCES answers(answer_id) ON DELETE RESTRICT
+);
+
+-- =========================
+-- INDEXES
+-- =========================
+CREATE INDEX idx_user_email ON users(email);
+CREATE INDEX idx_user_role ON users(role);
+CREATE INDEX idx_user_school ON users(school_id);
+CREATE INDEX idx_user_class ON users(class_id);
+CREATE INDEX idx_exam_subject ON exams(subject_id);
+CREATE INDEX idx_exam_creator ON exams(created_by);
+CREATE INDEX idx_question_exam ON questions(exam_id);
+CREATE INDEX idx_question_creator ON questions(created_by);
+CREATE INDEX idx_answer_question ON answers(question_id);
+CREATE INDEX idx_session_exam ON exam_sessions(exam_id);
+CREATE INDEX idx_session_creator ON exam_sessions(created_by);
+CREATE INDEX idx_attempt_session ON exam_attempts(session_id);
+CREATE INDEX idx_attempt_user ON exam_attempts(user_id);
+CREATE INDEX idx_attempt_status ON exam_attempts(status);
+CREATE INDEX idx_aa_attempt ON attempt_answers(attempt_id);
+CREATE INDEX idx_aa_question ON attempt_answers(question_id);
+
+SET FOREIGN_KEY_CHECKS = 1;
